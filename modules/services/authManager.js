@@ -436,7 +436,8 @@ function charavaultAuthFetch(url, { service = 'charavault', fetchOptions = {} } 
 function isPublicRelayFallbackEnabled() {
     try {
         if (typeof window === 'undefined') return true;
-        return window.__BOT_BROWSER_ALLOW_PUBLIC_RELAY_FALLBACK === true;
+        return window.__BOT_BROWSER_ALLOW_PUBLIC_RELAY_FALLBACK === true ||
+               window.__BOT_BROWSER_PLUGIN_STATUS !== 'installed';
     } catch {
         return true;
     }
@@ -445,7 +446,7 @@ function isPublicRelayFallbackEnabled() {
 function buildCrushonRelayGuidance(operation, directTransportError = null) {
     const directMessage = String(directTransportError?.message || '').trim();
     const detail = directMessage ? ` Direct auth transports failed first: ${directMessage}` : '';
-    return `${operation} could not be loaded through the BotBrowser plugin or Puter. Enable "Allow Public CORS Relay Fallback" in Settings -> Connections -> BotBrowser Plugin to retry through the configured public relays.${detail}`;
+    return `${operation} could not be loaded through the local BotBrowser plugin. Enable "Allow Public CORS Relay Fallback" in Settings -> Connections -> BotBrowser Plugin to retry through the configured public relays.${detail}`;
 }
 
 function attachCrushonLikesMeta(characters, total) {

@@ -424,7 +424,7 @@ async function hydrateJannyTrendingCharacters(characters = []) {
 
 /**
  * Fetch trending characters from JannyAI via JanitorAI API
- * Uses Puter.js with browser-like headers to bypass Cloudflare
+ * Uses the shared proxy chain with browser-like headers to bypass Cloudflare
  * @param {Object} options - Fetch options
  * @returns {Promise<Object>} Trending results
  */

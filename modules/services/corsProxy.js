@@ -34,6 +34,11 @@ const DIRECT_FIRST_PROXY_CHAIN = [
     ...PLUGIN_FIRST_PROXY_CHAIN,
 ];
 
+const CHUB_DIRECT_FIRST_PROXY_CHAIN = [
+    PROXY_TYPES.NONE,
+    ...PLUGIN_FIRST_PROXY_CHAIN,
+];
+
 /**
  * Proxy configurations
  * Each proxy has different rate limits and compatibility
@@ -86,28 +91,31 @@ const PROXY_CONFIGS = {
 /**
  * Service-specific proxy preferences with fallbacks
  * Order matters - first working proxy will be used
- * Puter.js is free and works well for most services
+ * Puter.js is available as an explicit opt-in fallback only. Its browser SDK
+ * can trigger an auth popup from deep inside async proxy chains, which is not
+ * reliable for extension/iframe usage.
  */
 const SERVICE_PROXY_MAP = {
     // JannyAI - prefer the local plugin first, then the working public relays,
-    // and only fall back to Puter last.
+    // and only fall back to Puter last when it was explicitly enabled.
     jannyai: PLUGIN_FIRST_PROXY_CHAIN,
     jannyai_trending: PLUGIN_FIRST_PROXY_CHAIN,
 
-    // Character Tavern - plugin first, then the working public relay chain, then Puter.
+    // Character Tavern - plugin first, then the working public relay chain, then optional Puter.
     character_tavern: PLUGIN_FIRST_PROXY_CHAIN,
     character_tavern_trending: PLUGIN_FIRST_PROXY_CHAIN,
 
-    // Wyvern - plugin first, then the working public relay chain, then Puter.
+    // Wyvern - plugin first, then the working public relay chain, then optional Puter.
     wyvern: PLUGIN_FIRST_PROXY_CHAIN,
     wyvern_trending: PLUGIN_FIRST_PROXY_CHAIN,
 
-    // Chub - avoid direct attempts to prevent noisy CORS console errors; proxies are required for many endpoints.
-    chub: PLUGIN_FIRST_PROXY_CHAIN,
-    chub_gateway: PLUGIN_FIRST_PROXY_CHAIN,
-    chub_trending: PLUGIN_FIRST_PROXY_CHAIN,
+    // Chub gateway now sends permissive CORS headers for public browse/search.
+    // Go direct first so users do not get pushed into public relays or Puter.
+    chub: CHUB_DIRECT_FIRST_PROXY_CHAIN,
+    chub_gateway: CHUB_DIRECT_FIRST_PROXY_CHAIN,
+    chub_trending: CHUB_DIRECT_FIRST_PROXY_CHAIN,
 
-    // RisuRealm - plugin first, then the working public relay chain, then Puter.
+    // RisuRealm - plugin first, then the working public relay chain, then optional Puter.
     risuai_realm: PLUGIN_FIRST_PROXY_CHAIN,
     risuai_realm_trending: PLUGIN_FIRST_PROXY_CHAIN,
 
@@ -120,7 +128,7 @@ const SERVICE_PROXY_MAP = {
     // Hosted Character Archive frontend - usually CORS-enabled Flask, so try direct first.
     character_archive: DIRECT_FIRST_PROXY_CHAIN,
 
-    // Backyard.ai - plugin first, then the working public relay chain, then Puter.
+    // Backyard.ai - plugin first, then the working public relay chain, then optional Puter.
     backyard: PLUGIN_FIRST_PROXY_CHAIN,
     backyard_trending: PLUGIN_FIRST_PROXY_CHAIN,
 
@@ -164,7 +172,7 @@ const SERVICE_PROXY_MAP = {
     // SpicyChat.ai - Typesense (direct fetch blocked by CORS from browser)
     spicychat: PLUGIN_FIRST_PROXY_CHAIN,
 
-    // Talkie AI - MiniMax platform, requires signed headers (custom x-token/x-sign); Puter handles these better
+    // Talkie AI - MiniMax platform, requires signed headers (custom x-token/x-sign); direct is preferred
     talkie: [PROXY_TYPES.PLUGIN, PROXY_TYPES.CORS_EU_ORG, PROXY_TYPES.CORSPROXY_IO, PROXY_TYPES.CORS_LOL, PROXY_TYPES.PUTER],
 
     // CAIBotList - HTML pages + HTMX
@@ -191,7 +199,13 @@ function isDebugEnabled() {
 }
 
 function isPuterEnabled() {
-    return typeof window === 'undefined' || window.__BOT_BROWSER_DISABLE_PUTER_PROXY !== true;
+    try {
+        if (typeof window === 'undefined') return false;
+        return window.__BOT_BROWSER_ENABLE_PUTER_PROXY === true &&
+               window.__BOT_BROWSER_DISABLE_PUTER_PROXY !== true;
+    } catch {
+        return false;
+    }
 }
 
 function debugLog(...args) {
@@ -358,7 +372,8 @@ function getGlobalAuthHeadersForService(service) {
 function isPublicRelayFallbackEnabled() {
     try {
         if (typeof window === 'undefined') return true;
-        return window.__BOT_BROWSER_ALLOW_PUBLIC_RELAY_FALLBACK === true;
+        return window.__BOT_BROWSER_ALLOW_PUBLIC_RELAY_FALLBACK === true ||
+               window.__BOT_BROWSER_PLUGIN_STATUS !== 'installed';
     } catch {
         return true;
     }
@@ -705,7 +720,7 @@ export async function proxiedFetch(url, options = {}) {
     const pluginReady = proxies.includes(PROXY_TYPES.PLUGIN)
         ? await probeBotBrowserPlugin().catch(() => false)
         : false;
-    const allowPublicRelayFallback = isPublicRelayFallbackEnabled();
+    const allowPublicRelayFallback = isPublicRelayFallbackEnabled() || !pluginReady;
 
     if (!pluginReady) {
         proxies = proxies.filter((proxyType) => proxyType !== PROXY_TYPES.PLUGIN);
