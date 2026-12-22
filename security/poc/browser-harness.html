@@ -1,0 +1,53 @@
+<!doctype html>
+<!--
+  Real-browser PoC harness. Serve the REPO ROOT over http (ES modules don't load from file://), e.g.
+    npx http-server -p 8765 .        (or any static server)
+  then open http://127.0.0.1:8765/security/poc/browser-harness.html
+  Renders poc-cards.json through the extension's real template modules and lets the browser
+  fire whatever handlers survive (no synthetic events). Results appear in #out / window.__pocResults.
+-->
+<html>
+<head><meta charset="utf-8"><title>Bot Browser XSS PoC (browser)</title></head>
+<body>
+<pre id="out">running…</pre>
+<div id="stage" style="position:absolute;left:-9999px;top:0;width:800px"></div>
+<script>
+  window.__hits = new Set();
+  window.pwn = (id) => window.__hits.add(String(id));
+</script>
+<script type="module">
+  const base = new URL('../../', location.href);
+  const imp = (p) => import(new URL(p, base).href);
+  const utils = await imp('modules/utils/utils.js');
+  const t = await imp('modules/templates/templates.js');
+  const { buildDetailModalHTML } = await imp('modules/templates/detailModal.js');
+  const { prepareCardDataForModal } = await imp('modules/data/cardPreparation.js');
+  const cards = await (await fetch(new URL('poc-cards.json', location.href))).json();
+  const stage = document.getElementById('stage');
+  const render = (html) => { const d = document.createElement('div'); d.innerHTML = html; stage.appendChild(d); return d; };
+  const displayNameFor = (s) => s.split('_').map(x => x.charAt(0).toUpperCase() + x.slice(1)).join(' ');
+  const detail = (c) => {
+    const d = prepareCardDataForModal(c, false);
+    const chub = (c.isLiveChub || c.service === 'chub') ? { isChubCard: true, isLoggedIn: true, charId: c.chubNodeId, galleryImages: c._galleryImages || [],
+      stats: { downloads: c.downloadCount || c.nChats || 0, favorites: 0, rating: 0, ratingCount: 0, tokens: 0, chats: c.nChats || 0, messages: 0 } } : null;
+    return buildDetailModalHTML(d.cardName, d.imageUrl, false, d.cardCreator, d.tags, d.creator, d.websiteDesc, d.description, d.descPreview,
+      d.personality, d.scenario, d.firstMessage, d.alternateGreetings, d.exampleMsg, d.processedEntries, d.entriesCount, d.metadata,
+      false, false, false, false, utils.getSourceUrl(c), chub);
+  };
+  const modal = render(detail(cards.creatorCard));
+  const creator = modal.querySelector('.bot-browser-creator-link')?.dataset.creator;
+  render(t.createBrowserHeader(displayNameFor(`Cards by ${creator}`), '', ''));          // V1
+  render(t.createBrowserHeader(displayNameFor(`${cards.collection.name}`), '', ''));     // V2
+  render(t.createCardHTML(cards.idCard));                                                // V3
+  render(detail(cards.sourceUrlCard));                                                   // V6
+  render(detail(cards.chubCard));                                                        // V7 V8 V9
+  render(t.createCardHTML(cards.chubCard));                                              // V14
+  render(t.createCollectionCardHTML(cards.collection));                                  // V10 V11
+  const css = render(detail(cards.cssCard)).querySelector('.bot-browser-detail-image');  // V12
+  await new Promise(r => setTimeout(r, 1500));
+  const res = { executed: [...window.__hits].sort(), cssOverlay: getComputedStyle(css).position === 'fixed', ua: navigator.userAgent };
+  window.__pocResults = res;
+  document.getElementById('out').textContent = JSON.stringify(res, null, 2);
+</script>
+</body>
+</html>

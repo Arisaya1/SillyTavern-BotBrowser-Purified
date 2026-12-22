@@ -191,3 +191,82 @@ Indicators of Compromise you should search for on your instance:
    build installed — rotate across all of them.
 6. Make sure your SillyTavern core is updated past the security
    hardening the ST team pushed in response.
+
+---
+
+## Card-data XSS audit (classic UI + standalone `browser.html`)
+
+The extension runs in SillyTavern's origin, so any script a card manages to
+run can call every ST API with the user's session (settings, secrets
+endpoints, chats, connected providers). The metadata fix above closed the
+sink the upstream trojan used, but an audit of every other place card data
+reaches the DOM found more. All vectors below are reproduced by
+`security/poc/` against the pre-fix code and blocked after the fix.
+
+| # | Sink (pre-fix location) | Card field | Effect |
+|---|---|---|---|
+| V1 | `templates.js:329` `<h3>${serviceDisplayName}</h3>`, reached from the detail modal's creator link (`index.js` `createCardBrowser(\`Cards by ${creator}\`)`) | `creator` | **Script runs** when the user clicks the creator name |
+| V2 | same `<h3>`, via `index.js:964` | JannyAI collection `name` | **Script runs** when the collection is opened |
+| V3/V4/V5 | `data-card-id="${card.id}"` in the grid (`templates.js:22`), Recently Viewed (`templates.js:101`), Bookmarks (`index.js:790`) | `id` (also path/slug-derived ids, bookmarks, imports) | Attribute breakout, **script runs** on render |
+| V6 | `detailModal.js:111` `data-url="${sourceUrlData.url}"` | `path` / `fullPath` / `id` / `slug` | **Script runs** on opening the card |
+| V7/V8 | `detailModal.js:138` `data-char-id`, `:246-247` gallery `data-image-url` / `style` | `chubNodeId`, Chub gallery `imageUrl` | **Script runs** on opening the card |
+| V9/V11/V14 | `.toLocaleString()` / `formatCompact()` output inserted raw (`detailModal.js:270-275`, `templates.js:643`, `templates.js:53-55`) | numeric stats sent as strings (`nChats`, `downloadCount`, `views`, …) | **Script runs** on render |
+| V10 | `templates.js:632` `data-collection-id/slug` | collection `id` / `slug` | **Script runs** on render |
+| V12/V13 | `style="background-image:url('…')"` in the detail image (`detailModal.js:151`) and bookmark tile (`index.js:791`): `'` was HTML-escaped but HTML-decoded back inside the attribute | `avatar_url` / `image_url` | CSS injection, e.g. a full-screen `position:fixed` overlay with an attacker image (UI redress). No script. |
+| V15 | DOMParser fallback in `sanitizeMetadataHTML` (used only if `window.DOMPurify` is missing) kept `<noscript>` + attributes | `metadata` | mXSS: script runs in browsers whose serializer leaves `<` unescaped in attributes (Chrome < 138, Firefox < 140; reproduced in jsdom). Not reachable in current ST because ST always exposes DOMPurify. |
+| V16 | `browser.html` rich-content sanitizer `Qbe()` (line 824) → React `dangerouslySetInnerHTML` | description / creator notes / greetings rendered in the standalone UI | Same `<noscript>` mXSS (DOMParser has scripting off, the live page has it on). Version-dependent as V15; reproduced in jsdom, **not** reproducible in Chrome 158. The standalone iframe is same-origin and unsandboxed, so this is full ST access. |
+| V17 | `utils.js` `sanitizeImageUrl()` checked the scheme *before* unwrapping `corsproxy.io/?url=…`, so `javascript:` / `data:` came back out | any image URL | Scheme filter bypass. Only reached `img src` / CSS sinks, so nothing executed. |
+| V18 | `browser.html` creator `profileUrl` (`zd()`, line 759; bot3/caibotlist/jannyai/polybuzz/risu `creatorUrl`) → `window.open()` (line 836 and others) with no scheme check | `creatorUrl` / `_creatorProfileUrl` | `javascript:` reaches `window.open`. Every call passes `noopener`, and in Chrome 158 that stops the script from running (checked), so this is hardening only. |
+
+### Fixes
+
+- `modules/utils/utils.js` is now the one place for escaping and sanitizing:
+  - `escapeHTML` turns non-strings into strings first, so a number sent as a
+    string can't get past it.
+  - `escapeAttr` handles attribute values.
+  - `sanitizeImageUrl` checks the scheme again after unwrapping a proxy, and
+    percent-encodes `'` and `\` so the result is also safe inside a CSS
+    `url('…')`.
+  - `safeHttpUrl` returns only `http`/`https` URLs.
+  - `sanitizeHtml` uses SillyTavern's global DOMPurify. That path blocks
+    `style` attributes and the `<style>`, `<noscript>`, `<svg>` and `<math>`
+    tags. The fallback keeps only listed tags and attributes, drops anything
+    outside the HTML namespace, and falls back to plain text if a re-parse
+    changes the markup.
+- Every sink above now uses one of these helpers. `detailModal.js` calls
+  `sanitizeHtml` for metadata. `templates.js` escapes the header title, card
+  ids, collection id/slug/views and stats. `index.js` escapes the bookmark id
+  and runs the bookmark avatar through `sanitizeImageUrl`.
+- `browser.html` has three small edits to the minified bundle:
+  1. `Qbe()` now also drops `noscript`, `template`, `xmp`, `noembed`,
+     `noframes`, `plaintext`, `title`, `svg`, `math`, `base`, `frame`,
+     `frameset`, `applet` and `select`.
+  2. `Qbe()` output goes through the parent frame's DOMPurify when it can be
+     reached.
+  3. A small inline guard runs before the app and refuses `window.open()`
+     for anything except `http(s)`/`mailto`.
+
+### Verification
+
+```
+npm i --prefix "$TMPDIR/bbp-poc-deps" jsdom@26 dompurify@3     # outside the repo
+export POC_NODE_MODULES="$TMPDIR/bbp-poc-deps"
+git archive <pre-fix-rev> | tar -x -C "$TMPDIR/bbp-orig"
+node security/poc/run-poc.mjs "$TMPDIR/bbp-orig"   # pre-fix: 15 payloads execute, exit 1
+node security/poc/run-poc.mjs                      # fixed:   nothing executes, exit 0
+node security/poc/compare-benign.mjs "$TMPDIR/bbp-orig"   # benign cards render identically
+```
+
+`security/poc/browser-harness.html` runs the classic-UI vectors in a real
+browser. Serve the repo root over HTTP and open the page. In headless Chrome
+158, V1–V3 and V6–V14 executed before the fix and none executed after it.
+
+### Not changed (residual, no script execution)
+
+- In the standalone UI, card CSS (`<style>` blocks and `style` attributes
+  in markdown content) is supported on purpose. It is scoped to
+  `.bb-rich-content`, but rules inside `@media` and `@import` get around the
+  scoping. The worst case is a restyled or covered standalone page. Inputs
+  and forms are still stripped, so the card can't add a fake login form.
+- `toastr` messages built from card names rely on SillyTavern's global
+  `toastr.options.escapeHtml = true`.

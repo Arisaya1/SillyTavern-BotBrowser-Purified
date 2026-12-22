@@ -15,7 +15,7 @@ import { importCardToSillyTavern, importCharacterFile } from './modules/services
 import { showCardDetail, closeDetailModal, showImageLightbox } from './modules/modals/detail.js';
 import { createCardBrowser, refreshCardGrid } from './modules/browser.js';
 import { getOriginalMenuHTML, createBottomActions } from './modules/templates/templates.js';
-import { escapeHTML } from './modules/utils/utils.js';
+import { escapeHTML, escapeAttr, sanitizeImageUrl } from './modules/utils/utils.js';
 import { searchJannyCharacters, transformJannyCard, JANNYAI_TAGS } from './modules/services/jannyApi.js';
 import { fetchJannyCollections, fetchJannyCollectionDetails } from './modules/services/jannyCollectionsApi.js';
 import { createCollectionCardHTML, createCollectionsBrowserHeader } from './modules/templates/templates.js';
@@ -787,8 +787,8 @@ function populateBookmarksTab(menu) {
     bookmarksGrid.style.display = 'grid';
 
     bookmarksGrid.innerHTML = bookmarks.map(card => `
-        <div class="bot-browser-bookmark-card" data-card-id="${card.id}" data-nsfw="${card.possibleNsfw ? 'true' : 'false'}">
-            <div class="bookmark-image" style="background-image: url('${escapeHTML(card.avatar_url || '')}');"></div>
+        <div class="bot-browser-bookmark-card" data-card-id="${escapeAttr(card.id)}" data-nsfw="${card.possibleNsfw ? 'true' : 'false'}">
+            <div class="bookmark-image" style="background-image: url('${sanitizeImageUrl(card.avatar_url || '')}');"></div>
             <div class="bookmark-name">${escapeHTML(card.name)}</div>
             <button class="bookmark-remove" title="Remove bookmark">
                 <i class="fa-solid fa-times"></i>
