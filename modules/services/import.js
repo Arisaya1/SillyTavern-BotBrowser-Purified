@@ -11,6 +11,7 @@ import { getPygmalionCharacter, transformFullPygmalionCharacter } from '../servi
 import { getCharavaultCard, getCharavaultDownloadUrl } from '../services/charavaultApi.js';
 import { getSakuraCharacter, transformFullSakuraCharacter } from '../services/sakuraApi.js';
 import { getSaucepanCompanion, transformFullSaucepanCompanion } from '../services/saucepanApi.js';
+import { getJanitorCharacter, transformFullJanitorCharacter } from '../services/janitorAiApi.js';
 import { getCrushonCharacter, transformFullCrushonCharacter } from '../services/crushonApi.js';
 import { getHarpyCharacter, transformFullHarpyCharacter } from '../services/harpyApi.js';
 import { getBotifyBot, transformFullBotifyBot } from '../services/botifyApi.js';
@@ -374,6 +375,12 @@ async function importCharacter(card, extensionName, extension_settings, importSt
     if (card.isSaucepan || card.service === 'saucepan' || card.sourceService === 'saucepan') {
         console.log('[Bot Browser] Importing Saucepan.ai card:', card.name);
         return await importApiCard(card, extensionName, extension_settings, importStats, 'saucepan', getSaucepanCompanion, transformFullSaucepanCompanion);
+    }
+
+    // Handle JanitorAI cards (hidden definitions fall back to the JannyAI mirror, else public profile only)
+    if (card.isJanitorAI || card.service === 'janitorai' || card.sourceService === 'janitorai') {
+        console.log('[Bot Browser] Importing JanitorAI card:', card.name);
+        return await importApiCard(card, extensionName, extension_settings, importStats, 'janitorai', getJanitorCharacter, transformFullJanitorCharacter);
     }
 
     // Handle CrushOn.ai cards

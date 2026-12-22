@@ -23,6 +23,7 @@ import { pygmalionApiState, resetPygmalionApiState, loadMorePygmalionCharacters 
 import { searchCharavaultCards, transformCharavaultCard, charavaultApiState, resetCharavaultState } from './services/charavaultApi.js';
 import { searchSakuraCharacters, transformSakuraCard, sakuraApiState, resetSakuraState } from './services/sakuraApi.js';
 import { searchSaucepanCompanions, transformSaucepanCard, saucepanApiState, resetSaucepanState } from './services/saucepanApi.js';
+import { searchJanitorCharacters, loadMoreJanitorCharacters, transformJanitorCard, janitorApiState } from './services/janitorAiApi.js';
 import { browseCrushonCharacters, searchCrushonCharacters, transformCrushonCard, crushonApiState, resetCrushonState } from './services/crushonApi.js';
 import { searchHarpyCharacters, transformHarpyCard, harpyApiState, resetHarpyState } from './services/harpyApi.js';
 import { searchBotify, transformBotifyCard, botifyApiState, resetBotifyState, BOTIFY_SORT_OPTIONS } from './services/botifyApi.js';
@@ -177,6 +178,9 @@ export async function createCardBrowser(serviceName, cards, state, extensionName
 
     state.isSaucepan = serviceName === 'saucepan' || cards.some(c => c.isSaucepan || c.service === 'saucepan');
     if (state.isSaucepan && serviceName === 'saucepan') resetSaucepanState();
+
+    // JanitorAI: state was already primed by the initial search in index.js; don't reset it here.
+    state.isJanitorAI = serviceName === 'janitorai' || cards.some(c => c.isJanitorAI || c.service === 'janitorai');
 
     state.isCrushon = serviceName === 'crushon' || cards.some(c => c.isCrushon || c.service === 'crushon');
     if (state.isCrushon && serviceName === 'crushon') resetCrushonState();
@@ -782,6 +786,24 @@ function setupBrowserEventListeners(menuContent, state, extensionName, extension
                 renderPage(state, menuContent, showCardDetailFunc, extensionName, extension_settings);
             } catch (error) {
                 console.error('[Bot Browser] JannyAI search failed:', error);
+            }
+        } else if (state.isJanitorAI) {
+            // JanitorAI text search needs a login, so it is served by the JannyAI mirror (same UUIDs).
+            try {
+                const result = await searchJanitorCharacters({
+                    search: state.filters.search,
+                    sort: state.sortBy,
+                    nsfw: !extension_settings[extensionName].hideNsfw,
+                });
+                state.currentCards = result.characters.map(transformJanitorCard);
+                state.fuse = null;
+                const filteredCards = applyClientSideFilters(state.currentCards, state, extensionName, extension_settings);
+                state.filteredCards = sortCards(filteredCards, state.sortBy);
+                state.currentPage = 1;
+                updateCachedFiltersAndDropdowns(state, menuContent);
+                renderPage(state, menuContent, showCardDetailFunc, extensionName, extension_settings);
+            } catch (error) {
+                console.error('[Bot Browser] JanitorAI search failed:', error);
             }
         } else if (state.isCharacterTavern) {
             // For Character Tavern, trigger fresh API search
@@ -1911,6 +1933,8 @@ function renderPage(state, menuContent, showCardDetailFunc, extensionName, exten
         paginationHTML = createChubPaginationHTML(1, sakuraApiState.hasMore, false);
     } else if (state.isSaucepan) {
         paginationHTML = createChubPaginationHTML(1, saucepanApiState.hasMore, false);
+    } else if (state.isJanitorAI) {
+        paginationHTML = createChubPaginationHTML(1, janitorApiState.hasMore, false);
     } else if (state.isCrushon) {
         paginationHTML = createChubPaginationHTML(1, crushonApiState.hasMore, false);
     } else if (state.isHarpy) {
@@ -1989,6 +2013,8 @@ function renderPage(state, menuContent, showCardDetailFunc, extensionName, exten
         setupSakuraPaginationListeners(gridContainer, state, menuContent, showCardDetailFunc, extensionName, extension_settings);
     } else if (state.isSaucepan) {
         setupSaucepanPaginationListeners(gridContainer, state, menuContent, showCardDetailFunc, extensionName, extension_settings);
+    } else if (state.isJanitorAI) {
+        setupJanitorPaginationListeners(gridContainer, state, menuContent, showCardDetailFunc, extensionName, extension_settings);
     } else if (state.isCrushon) {
         setupCrushonPaginationListeners(gridContainer, state, menuContent, showCardDetailFunc, extensionName, extension_settings);
     } else if (state.isHarpy) {
@@ -2805,6 +2831,40 @@ function setupSaucepanPaginationListeners(gridContainer, state, menuContent, sho
                 console.log(`[Bot Browser] Loaded ${cards.length} more Saucepan cards`);
             } catch (error) {
                 console.error('[Bot Browser] Failed to load more Saucepan cards:', error);
+                toastr.error('Failed to load more cards');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = 'Load More <i class="fa-solid fa-angle-right"></i>';
+            }
+        });
+    });
+}
+
+function setupJanitorPaginationListeners(gridContainer, state, menuContent, showCardDetailFunc, extensionName, extension_settings) {
+    const pagination = gridContainer.querySelector('.bot-browser-pagination');
+    if (!pagination) return;
+
+    pagination.querySelectorAll('.bot-browser-pagination-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            if (btn.dataset.action !== 'next' || !janitorApiState.hasMore || janitorApiState.isLoading) return;
+
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Loading...';
+
+            try {
+                // Anonymous janitorai.com only serves page 1; later pages come from the JannyAI mirror.
+                const result = await loadMoreJanitorCharacters({ nsfw: !extension_settings[extensionName].hideNsfw });
+                const cards = result.characters.map(transformJanitorCard);
+
+                state.currentCards = [...state.currentCards, ...cards];
+                state.filteredCards = applyClientSideFilters(state.currentCards, state, extensionName, extension_settings);
+                state.currentPage = 1;
+                state.totalPages = 1;
+
+                renderPage(state, menuContent, showCardDetailFunc, extensionName, extension_settings);
+                console.log(`[Bot Browser] Loaded ${cards.length} more JanitorAI cards via ${result.source}`);
+            } catch (error) {
+                console.error('[Bot Browser] Failed to load more JanitorAI cards:', error);
                 toastr.error('Failed to load more cards');
             } finally {
                 btn.disabled = false;

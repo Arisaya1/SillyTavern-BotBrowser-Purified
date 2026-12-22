@@ -10,6 +10,7 @@ import { getPygmalionCharacter, transformFullPygmalionCharacter } from '../servi
 import { getCharavaultCard } from '../services/charavaultApi.js';
 import { getSakuraCharacter, transformFullSakuraCharacter } from '../services/sakuraApi.js';
 import { getSaucepanCompanion, transformFullSaucepanCompanion } from '../services/saucepanApi.js';
+import { getJanitorCharacter, transformFullJanitorCharacter } from '../services/janitorAiApi.js';
 import { getCrushonCharacter, transformFullCrushonCharacter } from '../services/crushonApi.js';
 import { getHarpyCharacter, transformFullHarpyCharacter } from '../services/harpyApi.js';
 import { getBotifyBot, transformFullBotifyBot } from '../services/botifyApi.js';
@@ -308,6 +309,19 @@ async function loadFullCard(card) {
             return fullCard;
         } catch (error) {
             console.error('[Bot Browser] Failed to load full Saucepan.ai character:', error);
+        }
+    }
+
+    // JanitorAI live API cards (definition falls back to the JannyAI mirror)
+    const looksLikeJanitorCard = card.isJanitorAI || card.service === 'janitorai' || card.sourceService === 'janitorai';
+    if (looksLikeJanitorCard && card.id) {
+        try {
+            const bundle = await getJanitorCharacter(card.id, { name: card.name });
+            fullCard = { ...card, ...transformFullJanitorCharacter(bundle), isJanitorAI: true };
+            console.log('[Bot Browser] Loaded full JanitorAI character:', fullCard.name, `(definition: ${fullCard.definitionSource})`);
+            return fullCard;
+        } catch (error) {
+            console.error('[Bot Browser] Failed to load full JanitorAI character:', error);
         }
     }
 
