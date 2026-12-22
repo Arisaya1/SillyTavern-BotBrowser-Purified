@@ -69,6 +69,7 @@ export async function importCharacterFile(file, preservedName = null) {
 
 // Proxy chain for image fetching - uses corsProxy.js utilities
 const IMAGE_PROXY_CHAIN = [
+    PROXY_TYPES.ST_PROXY,
     PROXY_TYPES.CORS_EU_ORG,
     PROXY_TYPES.CORSPROXY_IO,
     PROXY_TYPES.CORS_LOL,
@@ -99,9 +100,9 @@ async function fetchImageWithProxyChain(imageUrl) {
         try {
             const proxyType = IMAGE_PROXY_CHAIN[i];
             let response;
-            if (proxyType === PROXY_TYPES.PUTER) {
+            if (proxyType === PROXY_TYPES.PUTER || proxyType === PROXY_TYPES.ST_PROXY) {
                 response = await proxiedFetch(imageUrl, {
-                    proxyChain: [PROXY_TYPES.PUTER],
+                    proxyChain: [proxyType],
                     fetchOptions: { method: 'GET' },
                     timeoutMs: 15000,
                 });

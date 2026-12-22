@@ -6,6 +6,7 @@
  */
 export const PROXY_TYPES = {
     PLUGIN: 'plugin',
+    ST_PROXY: 'st_proxy',
     PUTER: 'puter',
     CORSPROXY_IO: 'corsproxy_io',
     CORS_EU_ORG: 'cors_eu_org',
@@ -23,6 +24,7 @@ const PUBLIC_RELAY_PROXY_TYPES = new Set(PUBLIC_RELAY_PROXY_CHAIN);
 
 const PLUGIN_FIRST_PROXY_CHAIN = [
     PROXY_TYPES.PLUGIN,
+    PROXY_TYPES.ST_PROXY,
     PROXY_TYPES.CORS_EU_ORG,
     PROXY_TYPES.CORSPROXY_IO,
     PROXY_TYPES.CORS_LOL,
@@ -48,6 +50,11 @@ const PROXY_CONFIGS = {
         name: 'BotBrowser Plugin',
         buildUrl: null,
         rateLimit: 'Local SillyTavern server plugin'
+    },
+    [PROXY_TYPES.ST_PROXY]: {
+        name: 'SillyTavern built-in CORS proxy',
+        buildUrl: null, // same-origin /proxy/<url>; needs enableCorsProxy: true in config.yaml
+        rateLimit: 'Local SillyTavern server'
     },
     [PROXY_TYPES.PUTER]: {
         name: 'Puter.js Fetch',
@@ -624,6 +631,33 @@ async function pluginFetch(url, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
     return response;
 }
 
+// SillyTavern's own CORS proxy (server.js /proxy/:url). Same-origin, so nothing
+// leaves the machine except the request to the target site.
+async function stProxyFetch(url, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
+    if (!/^https?:\/\//i.test(String(url))) {
+        throw new Error('SillyTavern proxy only accepts http(s) URLs');
+    }
+    const stHeaders = await getSillyTavernRequestHeaders();
+    const headers = { ...headersToObject(options.headers), ...stHeaders };
+    const { fetchOptions: timedOptions, cleanup } = withTimeout({
+        ...options,
+        headers,
+        credentials: 'same-origin',
+    }, timeoutMs);
+    try {
+        const response = await fetch(`/proxy/${encodeURIComponent(url)}`, timedOptions);
+        if (response.status === 404) {
+            const text = await response.clone().text().catch(() => '');
+            if (/CORS proxy is disabled/i.test(text)) {
+                throw new Error('SillyTavern CORS proxy is disabled (set enableCorsProxy: true in config.yaml)');
+            }
+        }
+        return response;
+    } finally {
+        cleanup();
+    }
+}
+
 /**
  * Fetch using Puter.js (bypasses CORS restrictions)
  * Auto-loads Puter.js if not available
@@ -780,6 +814,9 @@ export async function proxiedFetch(url, options = {}) {
                 }
             } else if (proxyType === PROXY_TYPES.PLUGIN) {
                 response = await pluginFetch(url, directFetchOptions, timeoutMs);
+            } else if (proxyType === PROXY_TYPES.ST_PROXY) {
+                debugLog(`[CORS Proxy] Trying SillyTavern /proxy for: ${url}`);
+                response = await stProxyFetch(url, directFetchOptions, timeoutMs);
             } else if (proxyType === PROXY_TYPES.PUTER) {
                 if (!isPuterEnabled()) {
                     continue;
