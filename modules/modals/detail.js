@@ -10,6 +10,7 @@ import { getPygmalionCharacter, transformFullPygmalionCharacter } from '../servi
 import { getCharavaultCard } from '../services/charavaultApi.js';
 import { getSakuraCharacter, transformFullSakuraCharacter } from '../services/sakuraApi.js';
 import { getSaucepanCompanion, transformFullSaucepanCompanion } from '../services/saucepanApi.js';
+import { getIsekaiZeroCharacter, transformFullIsekaiZeroCharacter } from '../services/isekaiZeroApi.js';
 import { getCrushonCharacter, transformFullCrushonCharacter } from '../services/crushonApi.js';
 import { getHarpyCharacter, transformFullHarpyCharacter } from '../services/harpyApi.js';
 import { getBotifyBot, transformFullBotifyBot } from '../services/botifyApi.js';
@@ -308,6 +309,20 @@ async function loadFullCard(card) {
             return fullCard;
         } catch (error) {
             console.error('[Bot Browser] Failed to load full Saucepan.ai character:', error);
+        }
+    }
+
+    // Isekai Zero live API cards
+    const looksLikeIsekaiZeroCard = card.isIsekaiZero || card.service === 'isekaizero' || card.sourceService === 'isekaizero';
+    if (looksLikeIsekaiZeroCard && card.id && card.isLiveApi) {
+        try {
+            const charData = await getIsekaiZeroCharacter(card.id);
+            const transformed = transformFullIsekaiZeroCharacter(charData);
+            fullCard = { ...card, ...transformed, isIsekaiZero: true };
+            console.log('[Bot Browser] Loaded full Isekai Zero character:', fullCard.name);
+            return fullCard;
+        } catch (error) {
+            console.error('[Bot Browser] Failed to load full Isekai Zero character:', error);
         }
     }
 

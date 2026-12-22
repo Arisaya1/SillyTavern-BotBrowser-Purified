@@ -23,6 +23,7 @@ import { pygmalionApiState, resetPygmalionApiState, loadMorePygmalionCharacters 
 import { searchCharavaultCards, transformCharavaultCard, charavaultApiState, resetCharavaultState } from './services/charavaultApi.js';
 import { searchSakuraCharacters, transformSakuraCard, sakuraApiState, resetSakuraState } from './services/sakuraApi.js';
 import { searchSaucepanCompanions, transformSaucepanCard, saucepanApiState, resetSaucepanState } from './services/saucepanApi.js';
+import { searchIsekaiZeroCharacters, transformIsekaiZeroCard, isekaiZeroApiState, resetIsekaiZeroState, mapIsekaiZeroSort, ISEKAIZERO_PAGE_SIZE } from './services/isekaiZeroApi.js';
 import { browseCrushonCharacters, searchCrushonCharacters, transformCrushonCard, crushonApiState, resetCrushonState } from './services/crushonApi.js';
 import { searchHarpyCharacters, transformHarpyCard, harpyApiState, resetHarpyState } from './services/harpyApi.js';
 import { searchBotify, transformBotifyCard, botifyApiState, resetBotifyState, BOTIFY_SORT_OPTIONS } from './services/botifyApi.js';
@@ -177,6 +178,8 @@ export async function createCardBrowser(serviceName, cards, state, extensionName
 
     state.isSaucepan = serviceName === 'saucepan' || cards.some(c => c.isSaucepan || c.service === 'saucepan');
     if (state.isSaucepan && serviceName === 'saucepan') resetSaucepanState();
+
+    state.isIsekaiZero = serviceName === 'isekaizero' || cards.some(c => c.isIsekaiZero || c.service === 'isekaizero');
 
     state.isCrushon = serviceName === 'crushon' || cards.some(c => c.isCrushon || c.service === 'crushon');
     if (state.isCrushon && serviceName === 'crushon') resetCrushonState();
@@ -379,6 +382,7 @@ export async function createCardBrowser(serviceName, cards, state, extensionName
 
     const serviceDisplayName = serviceName === 'all' ? 'All Sources' :
         serviceName === 'anchorhold' ? '4chan - /aicg/' :
+        serviceName === 'isekaizero' ? 'Isekai Zero' :
             serviceName.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
     // Load collapsed state before creating HTML to prevent animation
@@ -883,6 +887,38 @@ function setupBrowserEventListeners(menuContent, state, extensionName, extension
                 renderPage(state, menuContent, showCardDetailFunc, extensionName, extension_settings);
             } catch (error) {
                 console.error('[Bot Browser] Wyvern search failed:', error);
+            }
+        } else if (state.isIsekaiZero) {
+            // For Isekai Zero, search server-side (27k+ characters, only one page is loaded)
+            try {
+                resetIsekaiZeroState();
+                const izSort = mapIsekaiZeroSort(state.sortBy, state.filters.search);
+                const izNsfw = !extension_settings[extensionName].hideNsfw;
+                const result = await searchIsekaiZeroCharacters({
+                    search: state.filters.search,
+                    sort: izSort,
+                    page: 1,
+                    pageSize: ISEKAIZERO_PAGE_SIZE,
+                    nsfw: izNsfw
+                });
+                isekaiZeroApiState.page = 1;
+                isekaiZeroApiState.hasMore = result.hasMore;
+                isekaiZeroApiState.total = result.total;
+                isekaiZeroApiState.lastSearch = state.filters.search;
+                isekaiZeroApiState.lastSort = izSort;
+                isekaiZeroApiState.lastNsfw = izNsfw;
+
+                state.currentCards = result.characters.map(transformIsekaiZeroCard);
+                state.fuse = null;
+                const filteredCards = applyClientSideFilters(state.currentCards, state, extensionName, extension_settings);
+                state.filteredCards = sortCards(filteredCards, state.sortBy);
+                state.currentPage = 1;
+
+                updateCachedFiltersAndDropdowns(state, menuContent);
+                renderPage(state, menuContent, showCardDetailFunc, extensionName, extension_settings);
+            } catch (error) {
+                console.error('[Bot Browser] Isekai Zero search failed:', error);
+                toastr.error('Isekai Zero search failed');
             }
         } else if (state.isAllSources && state.filters.search.trim()) {
             // For All Sources with a search query, query live APIs in parallel with local search
@@ -1911,6 +1947,8 @@ function renderPage(state, menuContent, showCardDetailFunc, extensionName, exten
         paginationHTML = createChubPaginationHTML(1, sakuraApiState.hasMore, false);
     } else if (state.isSaucepan) {
         paginationHTML = createChubPaginationHTML(1, saucepanApiState.hasMore, false);
+    } else if (state.isIsekaiZero) {
+        paginationHTML = createChubPaginationHTML(1, isekaiZeroApiState.hasMore, false);
     } else if (state.isCrushon) {
         paginationHTML = createChubPaginationHTML(1, crushonApiState.hasMore, false);
     } else if (state.isHarpy) {
@@ -1989,6 +2027,8 @@ function renderPage(state, menuContent, showCardDetailFunc, extensionName, exten
         setupSakuraPaginationListeners(gridContainer, state, menuContent, showCardDetailFunc, extensionName, extension_settings);
     } else if (state.isSaucepan) {
         setupSaucepanPaginationListeners(gridContainer, state, menuContent, showCardDetailFunc, extensionName, extension_settings);
+    } else if (state.isIsekaiZero) {
+        setupIsekaiZeroPaginationListeners(gridContainer, state, menuContent, showCardDetailFunc, extensionName, extension_settings);
     } else if (state.isCrushon) {
         setupCrushonPaginationListeners(gridContainer, state, menuContent, showCardDetailFunc, extensionName, extension_settings);
     } else if (state.isHarpy) {
@@ -2807,6 +2847,52 @@ function setupSaucepanPaginationListeners(gridContainer, state, menuContent, sho
                 console.error('[Bot Browser] Failed to load more Saucepan cards:', error);
                 toastr.error('Failed to load more cards');
             } finally {
+                btn.disabled = false;
+                btn.innerHTML = 'Load More <i class="fa-solid fa-angle-right"></i>';
+            }
+        });
+    });
+}
+
+function setupIsekaiZeroPaginationListeners(gridContainer, state, menuContent, showCardDetailFunc, extensionName, extension_settings) {
+    const pagination = gridContainer.querySelector('.bot-browser-pagination');
+    if (!pagination) return;
+
+    pagination.querySelectorAll('.bot-browser-pagination-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            if (btn.dataset.action !== 'next' || !isekaiZeroApiState.hasMore || isekaiZeroApiState.isLoading) return;
+
+            isekaiZeroApiState.isLoading = true;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Loading...';
+
+            try {
+                const nextPage = isekaiZeroApiState.page + 1;
+                const result = await searchIsekaiZeroCharacters({
+                    search: isekaiZeroApiState.lastSearch,
+                    sort: isekaiZeroApiState.lastSort,
+                    page: nextPage,
+                    pageSize: ISEKAIZERO_PAGE_SIZE,
+                    nsfw: isekaiZeroApiState.lastNsfw
+                });
+
+                const seen = new Set(state.currentCards.map(c => c.id));
+                const cards = result.characters.map(transformIsekaiZeroCard).filter(c => !seen.has(c.id));
+                isekaiZeroApiState.page = nextPage;
+                isekaiZeroApiState.hasMore = result.hasMore;
+
+                state.currentCards = [...state.currentCards, ...cards];
+                state.filteredCards = applyClientSideFilters(state.currentCards, state, extensionName, extension_settings);
+                state.currentPage = 1;
+                state.totalPages = 1;
+
+                renderPage(state, menuContent, showCardDetailFunc, extensionName, extension_settings);
+                console.log(`[Bot Browser] Loaded ${cards.length} more Isekai Zero cards`);
+            } catch (error) {
+                console.error('[Bot Browser] Failed to load more Isekai Zero cards:', error);
+                toastr.error('Failed to load more cards');
+            } finally {
+                isekaiZeroApiState.isLoading = false;
                 btn.disabled = false;
                 btn.innerHTML = 'Load More <i class="fa-solid fa-angle-right"></i>';
             }

@@ -60,6 +60,10 @@ import {
     getSaucepanUserCompanions
 } from './modules/services/saucepanApi.js';
 import {
+    searchIsekaiZeroCharacters, transformIsekaiZeroCard, isekaiZeroApiState, resetIsekaiZeroState,
+    mapIsekaiZeroSort, ISEKAIZERO_PAGE_SIZE
+} from './modules/services/isekaiZeroApi.js';
+import {
     browseCrushonCharacters, searchCrushonCharacters, transformCrushonCard,
     crushonApiState, resetCrushonState, getCrushonUserCharacters
 } from './modules/services/crushonApi.js';
@@ -183,6 +187,12 @@ const randomServiceOptions = [
         id: 'jannyai',
         name: 'JannyAI',
         iconUrl: 'https://tse3.mm.bing.net/th/id/OIP.nb-qi0od9W6zRsskVwL6QAHaHa?rs=1&pid=ImgDetMain&o=7&rm=3',
+        iconSize: 'cover',
+    },
+    {
+        id: 'isekaizero',
+        name: 'Isekai Zero',
+        iconUrl: 'https://www.isekaizero.ai/favicon.png',
         iconSize: 'cover',
     },
     {
@@ -1728,6 +1738,33 @@ function setupSourceButtons(menu) {
                     saucepanApiState.lastSort = spSort;
 
                     console.log(`[Bot Browser] Loaded ${cards.length} Saucepan.ai cards (${result.total} total), hasMore: ${result.hasMore}`);
+                } else if (sourceName === 'isekaizero') {
+                    toastr.info('Loading Isekai Zero...', '', { timeOut: 2000 });
+                    resetIsekaiZeroState();
+
+                    const persistedSearch = extension_settings[extensionName].autoClearFilters !== false ? null : loadPersistentSearch(extensionName, extension_settings, sourceName);
+                    const sortBy = persistedSearch?.sortBy || extension_settings[extensionName].defaultSortBy || 'relevance';
+                    const izSearch = persistedSearch?.filters?.search || '';
+                    const izSort = mapIsekaiZeroSort(sortBy, izSearch);
+                    const izNsfw = !extension_settings[extensionName].hideNsfw;
+
+                    const result = await searchIsekaiZeroCharacters({
+                        search: izSearch,
+                        sort: izSort,
+                        page: 1,
+                        pageSize: ISEKAIZERO_PAGE_SIZE,
+                        nsfw: izNsfw
+                    });
+
+                    cards = result.characters.map(transformIsekaiZeroCard);
+                    isekaiZeroApiState.page = 1;
+                    isekaiZeroApiState.hasMore = result.hasMore;
+                    isekaiZeroApiState.total = result.total;
+                    isekaiZeroApiState.lastSearch = izSearch;
+                    isekaiZeroApiState.lastSort = izSort;
+                    isekaiZeroApiState.lastNsfw = izNsfw;
+
+                    console.log(`[Bot Browser] Loaded ${cards.length} Isekai Zero cards (${result.total} total), hasMore: ${result.hasMore}`);
                 } else if (sourceName === 'crushon') {
                     toastr.info('Loading CrushOn.AI...', '', { timeOut: 2000 });
                     resetCrushonState();
@@ -2084,6 +2121,15 @@ async function playServiceRoulette(menu, preferSameService = null) {
                 sourceService: 'wyvern',
                 isLiveApi: true
             }));
+        } else if (selectedService === 'isekaizero') {
+            // Isekai Zero live API has a server-side random sort
+            const result = await searchIsekaiZeroCharacters({
+                sort: 'random',
+                page: 1,
+                pageSize: ISEKAIZERO_PAGE_SIZE,
+                nsfw: !extension_settings[extensionName].hideNsfw
+            });
+            cards = result.characters.map(transformIsekaiZeroCard);
         } else {
             cards = await loadServiceIndex(selectedService);
         }
