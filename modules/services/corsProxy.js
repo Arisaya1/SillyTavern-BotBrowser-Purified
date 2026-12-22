@@ -782,6 +782,13 @@ export async function proxiedFetch(url, options = {}) {
         proxies = [...preferred, ...rest];
     }
 
+    // Every chain gets SillyTavern's own /proxy right after direct/plugin, so sources
+    // keep working when the plugin is missing and the public relays are down.
+    proxies = proxies.filter((p) => p !== PROXY_TYPES.ST_PROXY);
+    let stIndex = 0;
+    while (stIndex < proxies.length && (proxies[stIndex] === PROXY_TYPES.NONE || proxies[stIndex] === PROXY_TYPES.PLUGIN)) stIndex++;
+    proxies.splice(stIndex, 0, PROXY_TYPES.ST_PROXY);
+
     const errors = [];
 
     // Apply auth headers ONLY to direct/Puter fetches. Never send auth headers to public proxies.
