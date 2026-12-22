@@ -209,6 +209,10 @@ export function getOriginalMenuHTML(recentlyViewed) {
                     <div class="bot-browser-source-icon" style="background-image: url('https://saucepan.ai/favicon-32x32.png'); background-size: cover; background-position: center; background-repeat: no-repeat;"></div>
                     <span>Saucepan.ai</span>
                 </button>
+                <button class="bot-browser-source" data-source="isekaizero">
+                    <div class="bot-browser-source-icon" style="background-image: url('https://www.isekaizero.ai/favicon.png'); background-size: cover; background-position: center; background-repeat: no-repeat;"></div>
+                    <span>Isekai Zero</span>
+                </button>
                 <!-- Archive Sources (sorted by size - largest first) -->
                 <button class="bot-browser-source" data-source="catbox">
                     <div class="bot-browser-source-icon" style="background-image: url('https://catbox.tech/favicon128.png'); background-size: cover; background-position: center; background-repeat: no-repeat;"></div>
