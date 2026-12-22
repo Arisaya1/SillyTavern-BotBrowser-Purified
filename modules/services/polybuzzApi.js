@@ -578,7 +578,7 @@ async function fetchPolybuzzText(url, options = {}) {
                 method: 'GET',
                 headers: { Accept: 'text/plain,text/html,*/*;q=0.8' },
             },
-            timeoutMs: 12000,
+            timeoutMs: 25000, // r.jina.ai often takes 8-12s
         });
 
         if (!response.ok) {

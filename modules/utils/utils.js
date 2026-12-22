@@ -229,6 +229,13 @@ export function getSourceUrl(card) {
         }
     }
 
+    // JanitorAI
+    if (card.isJanitorAI || service === 'janitorai') {
+        if (card.url || card.id) {
+            return { url: card.url || `https://janitorai.com/characters/${card.id}`, serviceName: 'JanitorAI' };
+        }
+    }
+
     // JannyAI
     if (card.isJannyAI || service === 'jannyai' || service.includes('jannyai')) {
         if (card.id && card.slug) {

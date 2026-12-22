@@ -153,6 +153,10 @@ export function getOriginalMenuHTML(recentlyViewed) {
                     <div class="bot-browser-source-icon" style="background-image: url('https://tse3.mm.bing.net/th/id/OIP.nb-qi0od9W6zRsskVwL6QAHaHa?rs=1&pid=ImgDetMain&o=7&rm=3'); background-size: cover; background-position: center; background-repeat: no-repeat;"></div>
                     <span>JannyAI</span>
                 </button>
+                <button class="bot-browser-source" data-source="janitorai" title="JanitorAI (janitorai.com). Search, extra pages and hidden definitions use the JannyAI mirror.">
+                    <div class="bot-browser-source-icon" style="background-image: url('https://ella.janitorai.com/hotlink-ok/favicon-32x32.png'); background-size: cover; background-position: center; background-repeat: no-repeat;"></div>
+                    <span>JanitorAI</span>
+                </button>
                 <button class="bot-browser-source" data-source="backyard">
                     <div class="bot-browser-source-icon" style="background-image: url('https://backyard.ai/favicon.png'); background-size: cover; background-position: center; background-repeat: no-repeat;"></div>
                     <span>Backyard.ai</span>

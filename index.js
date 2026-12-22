@@ -59,6 +59,7 @@ import {
     searchSaucepanCompanions, transformSaucepanCard, saucepanApiState, resetSaucepanState,
     getSaucepanUserCompanions
 } from './modules/services/saucepanApi.js';
+import { searchJanitorCharacters, transformJanitorCard } from './modules/services/janitorAiApi.js';
 import {
     searchIsekaiZeroCharacters, transformIsekaiZeroCard, isekaiZeroApiState, resetIsekaiZeroState,
     mapIsekaiZeroSort, ISEKAIZERO_PAGE_SIZE
@@ -1765,6 +1766,18 @@ function setupSourceButtons(menu) {
                     isekaiZeroApiState.lastNsfw = izNsfw;
 
                     console.log(`[Bot Browser] Loaded ${cards.length} Isekai Zero cards (${result.total} total), hasMore: ${result.hasMore}`);
+                } else if (sourceName === 'janitorai') {
+                    toastr.info('Loading JanitorAI...', '', { timeOut: 2000 });
+
+                    const persistedSearch = extension_settings[extensionName].autoClearFilters !== false ? null : loadPersistentSearch(extensionName, extension_settings, sourceName);
+                    const result = await searchJanitorCharacters({
+                        search: persistedSearch?.filters?.search || '',
+                        sort: persistedSearch?.sortBy || extension_settings[extensionName].defaultSortBy || 'relevance',
+                        nsfw: !extension_settings[extensionName].hideNsfw,
+                    });
+
+                    cards = result.characters.map(transformJanitorCard);
+                    console.log(`[Bot Browser] Loaded ${cards.length} JanitorAI cards via ${result.source}, hasMore: ${result.hasMore}`);
                 } else if (sourceName === 'crushon') {
                     toastr.info('Loading CrushOn.AI...', '', { timeOut: 2000 });
                     resetCrushonState();
