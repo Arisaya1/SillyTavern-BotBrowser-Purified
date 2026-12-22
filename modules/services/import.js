@@ -11,6 +11,7 @@ import { getPygmalionCharacter, transformFullPygmalionCharacter } from '../servi
 import { getCharavaultCard, getCharavaultDownloadUrl } from '../services/charavaultApi.js';
 import { getSakuraCharacter, transformFullSakuraCharacter } from '../services/sakuraApi.js';
 import { getSaucepanCompanion, transformFullSaucepanCompanion } from '../services/saucepanApi.js';
+import { getIsekaiZeroCharacter, transformFullIsekaiZeroCharacter } from '../services/isekaiZeroApi.js';
 import { getCrushonCharacter, transformFullCrushonCharacter } from '../services/crushonApi.js';
 import { getHarpyCharacter, transformFullHarpyCharacter } from '../services/harpyApi.js';
 import { getBotifyBot, transformFullBotifyBot } from '../services/botifyApi.js';
@@ -374,6 +375,12 @@ async function importCharacter(card, extensionName, extension_settings, importSt
     if (card.isSaucepan || card.service === 'saucepan' || card.sourceService === 'saucepan') {
         console.log('[Bot Browser] Importing Saucepan.ai card:', card.name);
         return await importApiCard(card, extensionName, extension_settings, importStats, 'saucepan', getSaucepanCompanion, transformFullSaucepanCompanion);
+    }
+
+    // Handle Isekai Zero cards
+    if (card.isIsekaiZero || card.service === 'isekaizero' || card.sourceService === 'isekaizero') {
+        console.log('[Bot Browser] Importing Isekai Zero card:', card.name);
+        return await importApiCard(card, extensionName, extension_settings, importStats, 'isekaizero', getIsekaiZeroCharacter, transformFullIsekaiZeroCharacter);
     }
 
     // Handle CrushOn.ai cards
