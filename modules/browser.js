@@ -386,6 +386,7 @@ export async function createCardBrowser(serviceName, cards, state, extensionName
     const serviceDisplayName = serviceName === 'all' ? 'All Sources' :
         serviceName === 'anchorhold' ? '4chan - /aicg/' :
         serviceName === 'isekaizero' ? 'Isekai Zero' :
+        serviceName === 'janitorai' ? 'JanitorAI' :
             serviceName.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
     // Load collapsed state before creating HTML to prevent animation
