@@ -1,4 +1,4 @@
-import { escapeHTML, sanitizeImageUrl } from '../utils/utils.js';
+import { escapeHTML, escapeAttr, sanitizeImageUrl } from '../utils/utils.js';
 
 export function createCardGrid(cards, initialBatchSize = 50, startIndex = 0) {
     if (cards.length === 0) {
@@ -19,7 +19,7 @@ export function createCardHTML(card) {
     const imageClass = safeImageUrl ? 'has-image' : 'image-load-failed';
 
     return `
-        <div class="bot-browser-card-thumbnail" data-card-id="${card.id}" data-nsfw="${isNsfw}">
+        <div class="bot-browser-card-thumbnail" data-card-id="${escapeAttr(card.id)}" data-nsfw="${isNsfw}">
             <div class="bot-browser-card-checkbox" title="Select card">
                 <i class="fa-solid fa-check"></i>
             </div>
@@ -65,7 +65,7 @@ function formatCompact(num) {
     if (!num) return '0';
     if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
     if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
-    return String(num);
+    return escapeHTML(String(num));
 }
 
 export function getOriginalMenuHTML(recentlyViewed) {
@@ -98,7 +98,7 @@ export function getOriginalMenuHTML(recentlyViewed) {
                 <h4><i class="fa-solid fa-clock-rotate-left"></i> Recently Viewed</h4>
                 <div class="bot-browser-recently-viewed-grid">
                     ${recentlyViewed.map(card => `
-                        <div class="bot-browser-recent-card" data-card-id="${card.id}" data-nsfw="${card.possibleNsfw ? 'true' : 'false'}">
+                        <div class="bot-browser-recent-card" data-card-id="${escapeAttr(card.id)}" data-nsfw="${card.possibleNsfw ? 'true' : 'false'}">
                             <div class="bot-browser-recent-image ${sanitizeImageUrl(card.avatar_url || '') ? 'has-image' : 'image-load-failed'}">
                                 ${sanitizeImageUrl(card.avatar_url || '') ? `
                                     <img
@@ -326,7 +326,7 @@ export function createBrowserHeader(serviceDisplayName, searchValue, cardCountTe
             <button class="bot-browser-back-button">
                 <i class="fa-solid fa-arrow-left"></i>
             </button>
-            <h3>${serviceDisplayName}</h3>
+            <h3>${escapeHTML(serviceDisplayName)}</h3>
             ${hideNsfw ? '<div class="bot-browser-nsfw-indicator" title="NSFW cards are hidden (change in settings)"><i class="fa-solid fa-eye-slash"></i> NSFW Hidden</div>' : ''}
             <button class="bot-browser-multi-select-toggle" title="Toggle Multi-Select Mode">
                 <i class="fa-solid fa-check-double"></i>
@@ -629,7 +629,7 @@ export function createCollectionCardHTML(collection) {
     const views = collection.views || 0;
 
     return `
-        <div class="bot-browser-collection-card" data-collection-id="${collection.id}" data-collection-slug="${collection.slug}">
+        <div class="bot-browser-collection-card" data-collection-id="${escapeAttr(collection.id)}" data-collection-slug="${escapeAttr(collection.slug)}">
             <div class="bot-browser-collection-previews">
                 ${previewImages.slice(0, 5).map(img => `
                     <img class="bot-browser-collection-preview-img" src="${sanitizeImageUrl(img)}" alt="preview" loading="lazy" decoding="async" referrerpolicy="no-referrer">
@@ -639,8 +639,8 @@ export function createCollectionCardHTML(collection) {
             <div class="bot-browser-collection-info">
                 <div class="bot-browser-collection-name">${collectionName}</div>
                 <div class="bot-browser-collection-meta">
-                    <span><i class="fa-solid fa-users"></i> ${characterCount}</span>
-                    <span><i class="fa-solid fa-eye"></i> ${views.toLocaleString()}</span>
+                    <span><i class="fa-solid fa-users"></i> ${escapeHTML(characterCount)}</span>
+                    <span><i class="fa-solid fa-eye"></i> ${escapeHTML(views.toLocaleString())}</span>
                 </div>
                 ${creatorName ? `<div class="bot-browser-collection-creator">by ${creatorName}</div>` : ''}
                 ${description ? `<div class="bot-browser-collection-desc">${description}${collection.description?.length > 100 ? '...' : ''}</div>` : ''}

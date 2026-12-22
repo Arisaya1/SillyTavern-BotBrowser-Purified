@@ -1,4 +1,4 @@
-import { sanitizeImageUrl } from '../utils/utils.js';
+import { sanitizeImageUrl, sanitizeHtml, escapeAttr, escapeHTML } from '../utils/utils.js';
 
 // SECURITY (cleaned fork): the original extension inserted a card's
 // `metadata` HTML into this modal via `${metadata}` template interpolation
@@ -7,81 +7,11 @@ import { sanitizeImageUrl } from '../utils/utils.js';
 // was the XSS sink that launched the credential-stealing payload via
 // <img ... onload="...">.
 //
-// As defense in depth, we now sanitize ALL metadata HTML before it is
-// inserted. This uses SillyTavern's global DOMPurify when available, and
-// otherwise falls back to a DOMParser-based strip that drops script/iframe/
-// style/link/meta/object/embed/form elements and every `on*` event-handler
-// attribute, and that whitelists URL schemes.
+// As defense in depth, ALL metadata HTML now goes through the shared
+// sanitizeHtml() in utils.js (SillyTavern's global DOMPurify when available,
+// strict allowlist fallback otherwise).
 function sanitizeMetadataHTML(raw) {
-    if (raw == null) return '';
-    const str = String(raw);
-    if (!str) return '';
-
-    // Prefer SillyTavern's bundled DOMPurify if it is present on window.
-    try {
-        const dp =
-            (typeof window !== 'undefined' && window.DOMPurify) ||
-            (typeof globalThis !== 'undefined' && globalThis.DOMPurify);
-        if (dp && typeof dp.sanitize === 'function') {
-            return dp.sanitize(str, {
-                USE_PROFILES: { html: true },
-                FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'textarea', 'button', 'meta', 'link', 'base'],
-                FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onmouseenter', 'onmouseleave', 'onfocus', 'onblur', 'onchange', 'onsubmit', 'onkeydown', 'onkeyup', 'onkeypress', 'onpointerdown', 'onpointerup', 'onanimationstart', 'onanimationend', 'ontransitionend', 'formaction', 'srcdoc']
-            });
-        }
-    } catch { /* fall through to manual strip */ }
-
-    // Manual fallback sanitizer.
-    try {
-        if (typeof DOMParser === 'undefined') {
-            // Conservative HTML-escape if no parser is available.
-            return str
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#039;');
-        }
-        const doc = new DOMParser().parseFromString(str, 'text/html');
-        const bannedTags = new Set([
-            'script', 'style', 'iframe', 'object', 'embed', 'form',
-            'input', 'textarea', 'button', 'meta', 'link', 'base',
-            'frame', 'frameset', 'applet'
-        ]);
-        const safeSchemes = /^(https?:|mailto:|tel:|data:image\/(png|jpeg|gif|webp|svg\+xml);)/i;
-
-        const walk = Array.from(doc.body.querySelectorAll('*'));
-        for (const el of walk) {
-            const tag = el.tagName.toLowerCase();
-            if (bannedTags.has(tag)) {
-                el.remove();
-                continue;
-            }
-            for (const attr of Array.from(el.attributes)) {
-                const name = attr.name.toLowerCase();
-                if (name.startsWith('on') || name === 'srcdoc' || name === 'formaction') {
-                    el.removeAttribute(attr.name);
-                    continue;
-                }
-                if (name === 'href' || name === 'src' || name === 'xlink:href' || name === 'action') {
-                    const val = (attr.value || '').trim();
-                    if (val && !safeSchemes.test(val) && !val.startsWith('/') && !val.startsWith('#') && !val.startsWith('./') && !val.startsWith('../')) {
-                        el.removeAttribute(attr.name);
-                    }
-                }
-                if (name === 'style') {
-                    // Strip CSS expressions and url() with javascript: schemes.
-                    const v = attr.value || '';
-                    if (/expression\s*\(|javascript:|url\s*\(\s*["']?\s*javascript:/i.test(v)) {
-                        el.removeAttribute('style');
-                    }
-                }
-            }
-        }
-        return doc.body.innerHTML;
-    } catch {
-        return '';
-    }
+    return sanitizeHtml(raw);
 }
 
 export function buildDetailModalHTML(cardName, imageUrl, isLorebook, cardCreator, tags, creator, websiteDesc, description, descPreview, personality, scenario, firstMessage, alternateGreetings, exampleMsg, entries, entriesCount, metadata, isBookmarked = false, isRandom = false, isImported = false, characterExistsInST = false, sourceUrlData = null, chubFeatures = null) {
@@ -108,7 +38,7 @@ export function buildDetailModalHTML(cardName, imageUrl, isLorebook, cardCreator
 
     // View on Website button (only for live API sources)
     const viewOnWebsiteHTML = sourceUrlData ? `
-                <button class="bot-browser-view-source-btn" data-url="${sourceUrlData.url}" title="View on ${sourceUrlData.serviceName}">
+                <button class="bot-browser-view-source-btn" data-url="${escapeAttr(sourceUrlData.url)}" title="View on ${escapeAttr(sourceUrlData.serviceName)}">
                     <i class="fa-solid fa-external-link"></i>
                 </button>` : '';
 
@@ -135,7 +65,7 @@ export function buildDetailModalHTML(cardName, imageUrl, isLorebook, cardCreator
                             <span>${isBookmarked ? 'Saved' : 'Save'}</span>
                         </button>
                         ${chubFeatures?.isChubCard && chubFeatures?.isLoggedIn ? `
-                        <button class="bot-browser-chub-favorite-btn ${chubFeatures.isFavorited ? 'favorited' : ''}" data-char-id="${chubFeatures.charId || ''}">
+                        <button class="bot-browser-chub-favorite-btn ${chubFeatures.isFavorited ? 'favorited' : ''}" data-char-id="${escapeAttr(chubFeatures.charId || '')}">
                             <i class="fa-${chubFeatures.isFavorited ? 'solid' : 'regular'} fa-heart"></i>
                             <span>${chubFeatures.isFavorited ? 'Favorited' : 'Favorite'}</span>
                         </button>
@@ -241,10 +171,10 @@ function buildDetailSections(isLorebook, cardCreator, tags, creator, websiteDesc
                     </button>
                     <div class="bot-browser-collapse-content" id="bb-gallery-section" style="display: none;">
                         <div class="bot-browser-gallery-grid">
-                            ${chubFeatures.galleryImages.map(img => `
+                            ${chubFeatures.galleryImages.map(img => sanitizeImageUrl(img?.imageUrl)).filter(Boolean).map(imgUrl => `
                                 <div class="bot-browser-gallery-thumb clickable-image"
-                                     data-image-url="${img.imageUrl}"
-                                     style="background-image: url('${img.imageUrl}');">
+                                     data-image-url="${imgUrl}"
+                                     style="background-image: url('${imgUrl}');">
                                 </div>
                             `).join('')}
                         </div>
@@ -267,12 +197,12 @@ function buildDetailSections(isLorebook, cardCreator, tags, creator, websiteDesc
     if (chubFeatures?.stats) {
         const s = chubFeatures.stats;
         let statsHTML = '<div class="bot-browser-detail-stats-grid">';
-        if (s.downloads) statsHTML += `<div class="bb-stat"><i class="fa-solid fa-download"></i><span>${s.downloads.toLocaleString()}</span><small>Downloads</small></div>`;
-        if (s.favorites) statsHTML += `<div class="bb-stat"><i class="fa-solid fa-heart"></i><span>${s.favorites.toLocaleString()}</span><small>Favorites</small></div>`;
-        if (s.rating) statsHTML += `<div class="bb-stat"><i class="fa-solid fa-star"></i><span>${s.rating.toFixed(1)}</span><small>Rating (${s.ratingCount || 0})</small></div>`;
-        if (s.tokens) statsHTML += `<div class="bb-stat"><i class="fa-solid fa-coins"></i><span>${s.tokens.toLocaleString()}</span><small>Tokens</small></div>`;
-        if (s.chats) statsHTML += `<div class="bb-stat"><i class="fa-solid fa-comments"></i><span>${s.chats.toLocaleString()}</span><small>Chats</small></div>`;
-        if (s.messages) statsHTML += `<div class="bb-stat"><i class="fa-solid fa-message"></i><span>${s.messages.toLocaleString()}</span><small>Messages</small></div>`;
+        if (s.downloads) statsHTML += `<div class="bb-stat"><i class="fa-solid fa-download"></i><span>${escapeHTML(s.downloads.toLocaleString())}</span><small>Downloads</small></div>`;
+        if (s.favorites) statsHTML += `<div class="bb-stat"><i class="fa-solid fa-heart"></i><span>${escapeHTML(s.favorites.toLocaleString())}</span><small>Favorites</small></div>`;
+        if (s.rating) statsHTML += `<div class="bb-stat"><i class="fa-solid fa-star"></i><span>${escapeHTML(Number(s.rating).toFixed(1))}</span><small>Rating (${escapeHTML(s.ratingCount || 0)})</small></div>`;
+        if (s.tokens) statsHTML += `<div class="bb-stat"><i class="fa-solid fa-coins"></i><span>${escapeHTML(s.tokens.toLocaleString())}</span><small>Tokens</small></div>`;
+        if (s.chats) statsHTML += `<div class="bb-stat"><i class="fa-solid fa-comments"></i><span>${escapeHTML(s.chats.toLocaleString())}</span><small>Chats</small></div>`;
+        if (s.messages) statsHTML += `<div class="bb-stat"><i class="fa-solid fa-message"></i><span>${escapeHTML(s.messages.toLocaleString())}</span><small>Messages</small></div>`;
         statsHTML += '</div>';
         html += `
                 <div class="bot-browser-detail-section">

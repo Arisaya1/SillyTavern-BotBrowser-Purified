@@ -24,9 +24,14 @@ export function decodeUTF8(text) {
     }
 }
 
+// SECURITY: every card-derived value that reaches an innerHTML template must go
+// through escapeHTML (text) / escapeAttr (attribute values), sanitizeImageUrl
+// (src / CSS url('...')), safeHttpUrl (href / window.open) or sanitizeHtml
+// (fields that are intentionally rendered as HTML). Non-strings are coerced so
+// numbers-as-strings from APIs can't slip through `.toLocaleString()` etc.
 export function escapeHTML(text) {
-    if (!text) return '';
-    text = decodeUTF8(text);
+    if (text === null || text === undefined || text === '') return '';
+    text = decodeUTF8(String(text));
     return text
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
@@ -68,9 +73,97 @@ export function sanitizeImageUrl(url) {
                 trimmed = afterProxy;
             }
         }
+        // Re-check the scheme AFTER unwrapping a proxy (corsproxy.io/?url=javascript:...)
+        // and percent-encode characters that could close a CSS url('...') string.
+        trimmed = trimmed.trim();
+        if (!/^https?:\/\//i.test(trimmed)) return '';
+        trimmed = trimmed.replace(/['\\]/g, c => (c === '\'' ? '%27' : '%5C')).replace(/[\u0000-\u001F\u007F]/g, '');
         return escapeHTML(trimmed);
     }
     return '';
+}
+
+/** Escape a value for a double-quoted HTML attribute (data-*, title, alt, value). */
+export function escapeAttr(value) {
+    return escapeHTML(value);
+}
+
+/** Return the URL only if it is absolute http(s); otherwise ''. Use for href / window.open. */
+export function safeHttpUrl(url) {
+    const s = String(url ?? '').trim();
+    if (!s) return '';
+    try {
+        const u = new URL(s);
+        return (u.protocol === 'http:' || u.protocol === 'https:') ? u.href : '';
+    } catch {
+        return '';
+    }
+}
+
+const SANITIZE_ALLOWED_TAGS = new Set([
+    'a', 'abbr', 'b', 'blockquote', 'br', 'code', 'dd', 'del', 'details', 'div', 'dl', 'dt', 'em',
+    'figcaption', 'figure', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'ins', 'kbd', 'li',
+    'mark', 'ol', 'p', 'pre', 'q', 's', 'small', 'span', 'strong', 'sub', 'summary', 'sup', 'table',
+    'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'u', 'ul',
+]);
+const SANITIZE_ALLOWED_ATTRS = new Set(['href', 'src', 'alt', 'title', 'width', 'height', 'colspan', 'rowspan', 'open', 'class']);
+const SANITIZE_DROP_WITH_CONTENT = new Set([
+    'script', 'style', 'noscript', 'template', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet',
+    'svg', 'math', 'xmp', 'noembed', 'noframes', 'plaintext', 'title', 'textarea', 'select', 'form',
+    'button', 'input', 'meta', 'link', 'base',
+]);
+
+/**
+ * Sanitize card-provided HTML for innerHTML insertion. Prefers SillyTavern's
+ * global DOMPurify; the fallback is a strict allowlist (unknown tags are
+ * unwrapped, dangerous containers dropped, only a few attributes kept, URLs
+ * restricted to http(s)). No style attributes / <style> in either path.
+ */
+export function sanitizeHtml(raw) {
+    if (raw === null || raw === undefined) return '';
+    const str = String(raw);
+    if (!str) return '';
+
+    const dp = (typeof window !== 'undefined' && window.DOMPurify) || globalThis.DOMPurify;
+    if (dp && typeof dp.sanitize === 'function') {
+        return String(dp.sanitize(str, {
+            USE_PROFILES: { html: true },
+            FORBID_TAGS: [...SANITIZE_DROP_WITH_CONTENT],
+            FORBID_ATTR: ['style', 'id', 'name', 'formaction', 'srcdoc', 'srcset', 'xlink:href', 'action'],
+            // DOMPurify's default minus tel:/sms:/etc. (also applied to non-URL attribute values,
+            // so scheme-less strings must keep passing).
+            ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i,
+        }));
+    }
+
+    if (typeof DOMParser === 'undefined') return escapeHTML(str);
+    try {
+        const doc = new DOMParser().parseFromString(str, 'text/html');
+        for (const el of Array.from(doc.body.querySelectorAll('*'))) {
+            if (!el.isConnected) continue;
+            const tag = el.localName;
+            if (el.namespaceURI !== 'http://www.w3.org/1999/xhtml' || SANITIZE_DROP_WITH_CONTENT.has(tag)) {
+                el.remove();
+                continue;
+            }
+            for (const attr of Array.from(el.attributes)) {
+                const name = attr.name.toLowerCase();
+                if (!SANITIZE_ALLOWED_ATTRS.has(name)) {
+                    el.removeAttribute(attr.name);
+                } else if ((name === 'href' || name === 'src') && !safeHttpUrl(attr.value)) {
+                    el.removeAttribute(attr.name);
+                }
+            }
+            if (!SANITIZE_ALLOWED_TAGS.has(tag)) el.replaceWith(...el.childNodes);
+        }
+        // Round-trip check: if re-parsing the serialized output changes it, the
+        // input relied on a parse/serialize mutation (mXSS) -> render as text.
+        const out = doc.body.innerHTML;
+        const again = new DOMParser().parseFromString(out, 'text/html').body.innerHTML;
+        return again === out ? out : escapeHTML(str);
+    } catch {
+        return '';
+    }
 }
 
 export function safeString(val) {
