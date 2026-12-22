@@ -12,6 +12,7 @@ import { getTimeAgo } from './modules/storage/stats.js';
 import { loadServiceIndex } from './modules/services/cache.js';
 import { getRandomCard } from './modules/services/cards.js';
 import { importCardToSillyTavern, importCharacterFile } from './modules/services/import.js';
+import { installBotBrowserMediaApi } from './modules/services/cardMedia.js';
 import { showCardDetail, closeDetailModal, showImageLightbox } from './modules/modals/detail.js';
 import { createCardBrowser, refreshCardGrid } from './modules/browser.js';
 import { getOriginalMenuHTML, createBottomActions } from './modules/templates/templates.js';
@@ -253,6 +254,10 @@ const defaultSettings = {
     sakuraDisplayName: '',
     crushonCookie: '',
     crushonDisplayName: '',
+    // Extra media (CSS / inline images / audio-video / gallery) on import: global default
+    // plus per-card choices keyed "<service>:<id>" (see modules/services/cardMedia.js).
+    importExtraMediaDefault: true,
+    extraMediaChoices: {},
 };
 
 // Stats storage
@@ -3239,6 +3244,13 @@ function showSettingsModal() {
                     <!-- DISPLAY TAB -->
                     <div class="bb-settings-tab-content" data-content="display">
                         <div class="bb-setting-group">
+                            <label class="bb-checkbox" title="Keep custom CSS, images and audio/video in imported cards and save their images to the character's gallery. Each card's detail view can override this.">
+                                <input type="checkbox" id="bb-setting-import-extra-media" ${settings.importExtraMediaDefault !== false ? 'checked' : ''}>
+                                <span>Import extra media by default</span>
+                            </label>
+                        </div>
+
+                        <div class="bb-setting-group">
                             <label class="bb-checkbox">
                                 <input type="checkbox" id="bb-setting-blur-cards" ${settings.blurCards ? 'checked' : ''}>
                                 <span>Blur All Card Images</span>
@@ -3352,6 +3364,7 @@ function showSettingsModal() {
 
                     <!-- API TAB -->
                     <div class="bb-settings-tab-content" data-content="api">
+                        <div class="bb-setting-group" style="text-align: center;">
                             <div style="display: inline-block; background: white; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px;">
                                 <img src="https://avatars.charhub.io/icons/assets/full_logo.png" alt="Chub" style="height: 28px;">
                             </div>
@@ -3396,6 +3409,7 @@ function showSettingsModal() {
 
                         <hr style="border: none; border-top: 1px solid rgba(255,255,255,0.1); margin: 20px 0;">
 
+                        <div class="bb-setting-group" style="text-align: center;">
                             <div style="display: inline-block; background: linear-gradient(135deg, #2d1b4e, #1a1a2e); border-radius: 8px; padding: 8px 16px; margin-bottom: 10px;">
                                 <span style="font-size: 18px; font-weight: bold; color: #c9a0ff;">Character Tavern</span>
                             </div>
@@ -3740,6 +3754,7 @@ function showSettingsModal() {
         settings.blurCards = document.getElementById('bb-setting-blur-cards').checked;
         settings.blurNsfw = document.getElementById('bb-setting-blur-nsfw').checked;
         settings.hideNsfw = document.getElementById('bb-setting-hide-nsfw').checked;
+        settings.importExtraMediaDefault = document.getElementById('bb-setting-import-extra-media').checked;
 
         const blocklistText = document.getElementById('bb-setting-tag-blocklist').value;
         settings.tagBlocklist = blocklistText.split('\n').map(l => l.trim()).filter(l => l.length > 0);
@@ -4251,6 +4266,8 @@ jQuery(async () => {
     state.recentlyViewed = loadRecentlyViewed(extensionName, extension_settings);
 
     setupStandaloneImportBridge();
+    // Shared extra-media logic for the Standalone bundle (browser.html calls window.BotBrowserMedia).
+    installBotBrowserMediaApi(window);
     addBotButton();
 
     console.log('[Bot Browser] Extension loaded successfully!');

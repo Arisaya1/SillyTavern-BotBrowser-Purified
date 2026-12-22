@@ -20,6 +20,7 @@ import { transformFullSpicychatCharacter } from '../services/spicychatApi.js';
 import { getTalkieCharacter, transformFullTalkieCharacter } from '../services/talkieApi.js';
 import { buildProxyUrl, PROXY_TYPES, proxiedFetch } from '../services/corsProxy.js';
 import { getSourceUrl } from '../utils/utils.js';
+import { detectCardMedia, getMediaChoice, setMediaChoice } from '../services/cardMedia.js';
 import {
     isChubLoggedIn, getChubFavoriteIds, getChubFollowsList,
     fetchGalleryImages, fetchFollowsList, fetchFavoriteIds,
@@ -514,6 +515,15 @@ function createDetailModal(fullCard, isRandom = false) {
         };
     }
 
+    // Extra media (CSS / inline images / audio-video / gallery): the toggle only shows when something is there.
+    let mediaInfo = null;
+    if (!isLorebook) {
+        const detected = detectCardMedia(fullCard);
+        if (detected.hasAny) {
+            mediaInfo = { summary: detected.summary, include: getMediaChoice(fullCard) };
+        }
+    }
+
     detailModal.innerHTML = buildDetailModalHTML(
         cardData.cardName,
         cardData.imageUrl,
@@ -537,7 +547,8 @@ function createDetailModal(fullCard, isRandom = false) {
         isImported,
         characterExistsInST,
         sourceUrlData,
-        chubFeatures
+        chubFeatures,
+        mediaInfo
     );
 
     return { detailOverlay, detailModal };
@@ -692,6 +703,16 @@ function setupDetailModalEvents(detailModal, detailOverlay, fullCard, state) {
             } finally {
                 chubFollowBtn.disabled = false;
             }
+        });
+    }
+
+    // Include extra media toggle (remembered per card)
+    const mediaCheckbox = detailModal.querySelector('.bot-browser-media-checkbox');
+    if (mediaCheckbox) {
+        mediaCheckbox.addEventListener('change', (e) => {
+            e.stopPropagation();
+            setMediaChoice(fullCard, mediaCheckbox.checked);
+            mediaCheckbox.closest('.bot-browser-media-toggle')?.classList.toggle('active', mediaCheckbox.checked);
         });
     }
 

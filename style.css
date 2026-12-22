@@ -3445,6 +3445,70 @@ body #bot-browser-settings-modal,
     color: rgba(255, 200, 50, 1);
 }
 
+/* Include extra media toggle in detail modal (same shape as the action buttons) */
+.bot-browser-media-toggle {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border: 1px solid rgba(100, 150, 255, 0.3);
+    border-radius: 8px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.8);
+    font-size: 0.9em;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    user-select: none;
+}
+
+.bot-browser-media-toggle:hover {
+    background: rgba(100, 150, 255, 0.12);
+    border-color: rgba(100, 150, 255, 0.5);
+}
+
+.bot-browser-media-toggle.active {
+    background: rgba(100, 150, 255, 0.18);
+    border-color: rgba(100, 150, 255, 0.6);
+    color: #fff;
+}
+
+.bot-browser-media-toggle input.bot-browser-media-checkbox {
+    margin: 0;
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    accent-color: rgb(100, 150, 255);
+    cursor: pointer;
+}
+
+.bot-browser-media-toggle i {
+    color: rgba(100, 150, 255, 0.9);
+}
+
+.bot-browser-media-label {
+    white-space: nowrap;
+}
+
+.bot-browser-media-summary {
+    margin-left: auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.85em;
+    font-weight: 400;
+    color: rgba(255, 255, 255, 0.55);
+}
+
+@media (max-width: 480px) {
+    .bot-browser-media-summary {
+        display: none;
+    }
+}
+
 /* Random card buttons */
 .bot-browser-random-same-btn,
 .bot-browser-random-any-btn {

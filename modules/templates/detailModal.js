@@ -14,8 +14,19 @@ function sanitizeMetadataHTML(raw) {
     return sanitizeHtml(raw);
 }
 
-export function buildDetailModalHTML(cardName, imageUrl, isLorebook, cardCreator, tags, creator, websiteDesc, description, descPreview, personality, scenario, firstMessage, alternateGreetings, exampleMsg, entries, entriesCount, metadata, isBookmarked = false, isRandom = false, isImported = false, characterExistsInST = false, sourceUrlData = null, chubFeatures = null) {
+export function buildDetailModalHTML(cardName, imageUrl, isLorebook, cardCreator, tags, creator, websiteDesc, description, descPreview, personality, scenario, firstMessage, alternateGreetings, exampleMsg, entries, entriesCount, metadata, isBookmarked = false, isRandom = false, isImported = false, characterExistsInST = false, sourceUrlData = null, chubFeatures = null, mediaInfo = null) {
     const safeImageUrl = sanitizeImageUrl(imageUrl);
+
+    // Include extra media toggle (only when the card has CSS / images / audio-video / gallery media)
+    const mediaToggleHTML = mediaInfo ? `
+                    <div class="bot-browser-detail-actions-row bot-browser-media-row">
+                        <label class="bot-browser-media-toggle ${mediaInfo.include ? 'active' : ''}" title="Keep the card's custom CSS, images and audio/video, and save its images into the character's gallery. Off: strip them on import.">
+                            <input type="checkbox" class="bot-browser-media-checkbox" ${mediaInfo.include ? 'checked' : ''}>
+                            <i class="fa-solid fa-photo-film"></i>
+                            <span class="bot-browser-media-label">Include extra media</span>
+                            <span class="bot-browser-media-summary">${escapeHTML(mediaInfo.summary)}</span>
+                        </label>
+                    </div>` : '';
 
     // Random buttons HTML (only shown when viewing a random card)
     const randomButtonsHTML = isRandom ? `
@@ -74,6 +85,7 @@ export function buildDetailModalHTML(cardName, imageUrl, isLorebook, cardCreator
                             <i class="fa-solid fa-arrow-left"></i> <span>Back</span>
                         </button>
                     </div>
+                    ${mediaToggleHTML}
                     ${randomButtonsHTML}
                     ${openInSTButtonHTML}
                 </div>

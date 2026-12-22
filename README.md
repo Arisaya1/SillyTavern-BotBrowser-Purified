@@ -77,6 +77,7 @@ Browse cards, open the details, and import them into SillyTavern if you want the
 - **AI Finder** - Separate multi-turn AI search window with saved chats
 - **Detailed Card Modal** - Better details, gallery, creator notes, website summary, metadata, and import analysis
 - **Import / Update** - Import as new or update an existing local character when there is a likely match
+- **Include extra media** - Per-card toggle next to Import (shown only when a card has custom CSS, inline images, audio/video or gallery images). On: keeps the HTML/CSS and saves the images into the character's SillyTavern gallery (`/user/images/<name>/`), rewriting the card text to the local copies so it works offline and with "Forbid external media" (max 30 images / 10 MB per card; failed downloads keep the remote URL). Off: strips that markup and leaves plain text and basic formatting. The choice is remembered per card; the default is in Settings ("Import extra media by default", on) and also applies to bulk imports
 - **Bookmarks** - Save cards and lorebooks for later
 - **Favorite Creators** - Follow creators and get update pings when they post again
 - **Collections** - Browse and open collection pages directly

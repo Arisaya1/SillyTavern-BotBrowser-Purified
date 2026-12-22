@@ -19,6 +19,25 @@ import { getBotifyBot, transformFullBotifyBot } from '../services/botifyApi.js';
 import { transformFullJoylandBot } from '../services/joylandApi.js';
 import { transformFullSpicychatCharacter } from '../services/spicychatApi.js';
 import { getTalkieCharacter, transformFullTalkieCharacter } from '../services/talkieApi.js';
+import { processCharacterFile } from '../services/cardMedia.js';
+
+// importCharacterFile(file, preservedName, card) applies the card's extra-media choice to
+// whatever PNG/JSON the source-specific path produced; the outcome is kept per card object
+// (no module-level state, so concurrent/bulk imports can't mix up cards).
+const mediaNotes = new WeakMap();
+
+function takeMediaNote(card) {
+    if (!card || typeof card !== 'object') return '';
+    const note = mediaNotes.get(card) || '';
+    mediaNotes.delete(card);
+    return note;
+}
+
+/** Success toast that also reports what happened to the card's extra media. */
+function importedToast(name, card) {
+    const note = takeMediaNote(card);
+    toastr.success(note ? `${name} imported successfully! ${note}` : `${name} imported successfully!`, '', { timeOut: note ? 5000 : 2000 });
+}
 
 /**
  * Import a character file directly without tag popup
@@ -26,9 +45,15 @@ import { getTalkieCharacter, transformFullTalkieCharacter } from '../services/ta
  * @param {string} [preservedName] - Optional preserved file name for updating existing character
  * @returns {Promise<string|null>} The avatar filename if successful
  */
-export async function importCharacterFile(file, preservedName = null) {
+export async function importCharacterFile(file, preservedName = null, mediaCard = null) {
     const ext = file.name.match(/\.(\w+)$/);
     if (!ext) return null;
+
+    if (mediaCard) {
+        const processed = await processCharacterFile(file, mediaCard);
+        file = processed.file;
+        mediaNotes.set(mediaCard, processed.report?.note || '');
+    }
 
     const format = ext[1].toLowerCase();
     const formData = new FormData();
@@ -160,7 +185,8 @@ export async function importCardToSillyTavern(card, extensionName, extension_set
                 console.log('[Bot Browser] Image fetch failed, attempting JSON-only import');
                 toastr.info('Image blocked by CORS. Importing character data without image...', card.name);
                 await importCardAsJSON(card);
-                toastr.success(`${card.name} imported (without image)`, 'Character Imported', { timeOut: 3000 });
+                const mediaNote = takeMediaNote(card);
+                toastr.success(`${card.name} imported (without image)${mediaNote ? ` ${mediaNote}` : ''}`, 'Character Imported', { timeOut: 3000 });
 
                 // Track import
                 importStats = trackImport(extensionName, extension_settings, importStats, card, 'character');
@@ -524,9 +550,9 @@ async function importCharacter(card, extensionName, extension_settings, importSt
     const file = new File([imageBlob], fileName, { type: 'image/png' });
 
     // Import the character file
-    await importCharacterFile(file);
+    await importCharacterFile(file, null, card);
 
-    toastr.success(`${card.name} imported successfully!`, '', { timeOut: 2000 });
+    importedToast(card.name, card);
     console.log('[Bot Browser] Card imported successfully');
 
     // Track import
@@ -618,9 +644,9 @@ async function importFromChunkData(card, extensionName, extension_settings, impo
     const file = new File([pngBlob], fileName, { type: 'image/png' });
 
     // Import the character
-    await importCharacterFile(file);
+    await importCharacterFile(file, null, fullCard);
 
-    toastr.success(`${fullCard.name} imported successfully!`, '', { timeOut: 2000 });
+    importedToast(fullCard.name, fullCard);
     console.log('[Bot Browser] Card imported successfully from chunk data');
 
     // Track import
@@ -687,9 +713,9 @@ async function importJannyAICard(card, extensionName, extension_settings, import
     const file = new File([pngBlob], fileName, { type: 'image/png' });
 
     // Import the character
-    await importCharacterFile(file);
+    await importCharacterFile(file, null, card);
 
-    toastr.success(`${card.name} imported successfully!`, '', { timeOut: 2000 });
+    importedToast(card.name, card);
     console.log('[Bot Browser] JannyAI card imported successfully');
 
     // Track import
@@ -756,9 +782,9 @@ async function importCharacterTavernCard(card, extensionName, extension_settings
     const file = new File([pngBlob], fileName, { type: 'image/png' });
 
     // Import the character
-    await importCharacterFile(file);
+    await importCharacterFile(file, null, card);
 
-    toastr.success(`${card.name} imported successfully!`, '', { timeOut: 2000 });
+    importedToast(card.name, card);
     console.log('[Bot Browser] Character Tavern card imported successfully');
 
     // Track import
@@ -869,9 +895,9 @@ async function importWyvernCard(card, extensionName, extension_settings, importS
     const file = new File([pngBlob], fileName, { type: 'image/png' });
 
     // Import the character
-    await importCharacterFile(file);
+    await importCharacterFile(file, null, card);
 
-    toastr.success(`${card.name} imported successfully!`, '', { timeOut: 2000 });
+    importedToast(card.name, card);
     console.log('[Bot Browser] Wyvern card imported successfully');
 
     // Track import
@@ -940,9 +966,9 @@ async function importBackyardCard(card, extensionName, extension_settings, impor
     const file = new File([pngBlob], fileName, { type: 'image/png' });
 
     // Import the character
-    await importCharacterFile(file);
+    await importCharacterFile(file, null, card);
 
-    toastr.success(`${card.name} imported successfully!`, '', { timeOut: 2000 });
+    importedToast(card.name, card);
     console.log('[Bot Browser] Backyard.ai card imported successfully');
 
     // Track import
@@ -1028,9 +1054,9 @@ async function importPygmalionCard(card, extensionName, extension_settings, impo
     const file = new File([pngBlob], fileName, { type: 'image/png' });
 
     // Import the character
-    await importCharacterFile(file);
+    await importCharacterFile(file, null, card);
 
-    toastr.success(`${card.name} imported successfully!`, '', { timeOut: 2000 });
+    importedToast(card.name, card);
     console.log('[Bot Browser] Pygmalion card imported successfully');
 
     // Track import
@@ -1120,9 +1146,9 @@ async function importLiveChubCard(card, extensionName, extension_settings, impor
     const file = new File([pngBlob], fileName, { type: 'image/png' });
 
     // Import the character
-    await importCharacterFile(file);
+    await importCharacterFile(file, null, card);
 
-    toastr.success(`${card.name} imported successfully!`, '', { timeOut: 2000 });
+    importedToast(card.name, card);
     console.log('[Bot Browser] Live Chub card imported successfully with embedded lorebook');
 
     // Track import
@@ -1165,7 +1191,10 @@ async function importCardAsJSON(card) {
     const jsonString = JSON.stringify(characterData);
     const jsonBlob = new Blob([jsonString], { type: 'application/json' });
     const jsonFileName = card.name.replace(/[^a-z0-9]/gi, '_').toLowerCase() + '.json';
-    const jsonFile = new File([jsonBlob], jsonFileName, { type: 'application/json' });
+    let jsonFile = new File([jsonBlob], jsonFileName, { type: 'application/json' });
+    const processed = await processCharacterFile(jsonFile, card);
+    jsonFile = processed.file;
+    mediaNotes.set(card, processed.report?.note || '');
 
     // Import the JSON
     const formData = new FormData();
@@ -1529,8 +1558,8 @@ async function importCharaVaultCard(card, extensionName, extension_settings, imp
                 const pngBlob = await createCharacterPNG(imageBlob, base64Data);
                 const fileName = card.name.replace(/[^a-z0-9]/gi, '_').toLowerCase() + '.png';
                 const file = new File([pngBlob], fileName, { type: 'image/png' });
-                await importCharacterFile(file);
-                toastr.success(`${card.name} imported successfully!`, '', { timeOut: 2000 });
+                await importCharacterFile(file, null, card);
+                importedToast(card.name, card);
                 return trackImport(extensionName, extension_settings, importStats, card, 'character');
             } catch (error) {
                 console.error('[Bot Browser] Failed to fetch CharaVault card detail:', error);
@@ -1549,8 +1578,8 @@ async function importCharaVaultCard(card, extensionName, extension_settings, imp
         console.log('[Bot Browser] ✓ Downloaded CharaVault PNG with embedded data');
         const fileName = card.name.replace(/[^a-z0-9]/gi, '_').toLowerCase() + '.png';
         const file = new File([imageBlob], fileName, { type: 'image/png' });
-        await importCharacterFile(file);
-        toastr.success(`${card.name} imported successfully!`, '', { timeOut: 2000 });
+        await importCharacterFile(file, null, card);
+        importedToast(card.name, card);
         return trackImport(extensionName, extension_settings, importStats, card, 'character');
     }
 
@@ -1567,8 +1596,8 @@ async function importCharaVaultCard(card, extensionName, extension_settings, imp
     const pngBlob = await createCharacterPNG(avatarBlob, base64Data);
     const fileName = card.name.replace(/[^a-z0-9]/gi, '_').toLowerCase() + '.png';
     const file = new File([pngBlob], fileName, { type: 'image/png' });
-    await importCharacterFile(file);
-    toastr.success(`${card.name} imported successfully!`, '', { timeOut: 2000 });
+    await importCharacterFile(file, null, card);
+    importedToast(card.name, card);
     return trackImport(extensionName, extension_settings, importStats, card, 'character');
 }
 
@@ -1604,8 +1633,8 @@ async function importApiCard(card, extensionName, extension_settings, importStat
     const fileName = fullCard.name.replace(/[^a-z0-9]/gi, '_').toLowerCase() + '.png';
     const file = new File([pngBlob], fileName, { type: 'image/png' });
 
-    await importCharacterFile(file);
-    toastr.success(`${fullCard.name} imported successfully!`, '', { timeOut: 2000 });
+    await importCharacterFile(file, null, fullCard);
+    importedToast(fullCard.name, fullCard);
     console.log(`[Bot Browser] ${serviceName} card imported successfully`);
     return trackImport(extensionName, extension_settings, importStats, fullCard, 'character');
 }
